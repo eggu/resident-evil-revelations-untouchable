@@ -1,7 +1,7 @@
-// RERev Untouchable: auto dodge, auto tech (melee) and a run speed boost for Resident Evil Revelations Steam 13298487.
+// RERev Untouchable: auto dodge, auto tech (melee) and movement speed for Resident Evil Revelations Steam 13298487.
 // Each feature runs inside the game's own code path for the local player (+0xe30 == 1), so the game still decides
-// what is possible; settings come from RERev.Untouchable.ini next to the ASI, reread when the file changes.
-#include <windows.h>
+// what is possible; settings come from RERev.Untouchable.ini (settings.cpp), also set in the panel (overlay.cpp).
+#include "untouchable.h"
 #include <xinput.h>
 #include <cstdio>
 #include <cstring>
@@ -11,95 +11,16 @@
 namespace {
 #define THISCALL __attribute__((thiscall))
 template <class T> T &field(const void *object, unsigned offset) { return *(T *)((const BYTE *)object + offset); }
-
-// ---- Settings ----
-enum AutoDodge { DodgeOff, DodgeAlways, DodgeWhileHeld, DodgeWhileMoving };
-enum AutoTech { TechOff, TechNormal, TechStrong };
-constexpr int kPadButton = 0x10000, kPadTrigger = 0x20000; // above virtual keys: XINPUT_GAMEPAD_* mask, trigger 0/1
-struct Settings {
-    int autoDodge = DodgeWhileMoving, dodgeKey = VK_CAPITAL, autoTech = TechNormal;
-    float runSpeed = 1.3f, strafeSpeed = 1.3f, turnSpeed = 1.3f;
-};
-// Read by the game thread only; replaced whole when the INI changes.
-Settings settings;
-char iniPath[MAX_PATH], logPath[MAX_PATH];
-
-void log_line(const char *line) {
-    if (FILE *f = fopen(logPath, "ab")) {
-        fprintf(f, "[%lu] %s\r\n", GetTickCount(), line);
-        fclose(f);
-    }
-}
-
-const struct { const char *name; int key; } kHoldKeys[] = {
-    {"CapsLock", VK_CAPITAL}, {"Mouse4", VK_XBUTTON1}, {"Mouse5", VK_XBUTTON2}, {"Mouse3", VK_MBUTTON}, {"LAlt", VK_LMENU},
-    {"Z", 'Z'}, {"X", 'X'}, {"C", 'C'}, {"V", 'V'}, {"B", 'B'},
-    {"PadLB", kPadButton | XINPUT_GAMEPAD_LEFT_SHOULDER}, {"PadRB", kPadButton | XINPUT_GAMEPAD_RIGHT_SHOULDER},
-    {"PadLT", kPadTrigger | 0}, {"PadRT", kPadTrigger | 1}, {"PadL3", kPadButton | XINPUT_GAMEPAD_LEFT_THUMB},
-    {"PadR3", kPadButton | XINPUT_GAMEPAD_RIGHT_THUMB}, {"PadA", kPadButton | XINPUT_GAMEPAD_A}, {"PadB", kPadButton | XINPUT_GAMEPAD_B},
-    {"PadX", kPadButton | XINPUT_GAMEPAD_X}, {"PadY", kPadButton | XINPUT_GAMEPAD_Y}, {"PadBack", kPadButton | XINPUT_GAMEPAD_BACK},
-    {"PadUp", kPadButton | XINPUT_GAMEPAD_DPAD_UP}, {"PadDown", kPadButton | XINPUT_GAMEPAD_DPAD_DOWN},
-    {"PadLeft", kPadButton | XINPUT_GAMEPAD_DPAD_LEFT}, {"PadRight", kPadButton | XINPUT_GAMEPAD_DPAD_RIGHT}};
-
-int ini_int(const char *key, int fallback, int low, int high) {
-    int v = (int)GetPrivateProfileIntA("Untouchable", key, fallback, iniPath);
-    return v >= low && v <= high ? v : fallback;
-}
-float ini_speed(const char *key, float fallback) {
-    char value[32], *end;
-    GetPrivateProfileStringA("Untouchable", key, "", value, sizeof value, iniPath);
-    float speed = strtof(value, &end);
-    if (end != value && speed >= 0.5f && speed <= 3)
-        return speed;
-    if (!*value) // not in an older INI
-        return fallback;
-    char line[64];
-    snprintf(line, sizeof line, "Invalid %s (0.5-3); %.2f used", key, fallback);
-    log_line(line);
-    return fallback;
-}
-void load_settings() {
-    Settings s;
-    s.autoDodge = ini_int("AutoDodge", s.autoDodge, DodgeOff, DodgeWhileMoving);
-    s.autoTech = ini_int("AutoTech", s.autoTech, TechOff, TechStrong);
-    char value[32];
-    GetPrivateProfileStringA("Untouchable", "DodgeKey", "CapsLock", value, sizeof value, iniPath);
-    bool known = false;
-    for (const auto &k : kHoldKeys)
-        if (!_stricmp(value, k.name))
-            s.dodgeKey = k.key, known = true;
-    if (!known)
-        log_line("Invalid DodgeKey; CapsLock used");
-    s.runSpeed = ini_speed("RunSpeed", s.runSpeed);
-    s.strafeSpeed = ini_speed("StrafeSpeed", s.strafeSpeed);
-    s.turnSpeed = ini_speed("TurnSpeed", s.turnSpeed);
-    settings = s;
-    char line[128];
-    snprintf(line, sizeof line, "Settings: AutoDodge=%d AutoTech=%d RunSpeed=%.2f StrafeSpeed=%.2f TurnSpeed=%.2f", s.autoDodge,
-             s.autoTech, s.runSpeed, s.strafeSpeed, s.turnSpeed);
-    log_line(line);
-}
-// Game thread, about once a second: reload when the INI's write time changes.
-void reload_if_changed() {
-    static DWORD lastCheck;
-    static FILETIME lastWrite;
-    DWORD now = GetTickCount();
-    if (now - lastCheck < 1000)
-        return;
-    lastCheck = now;
-    WIN32_FILE_ATTRIBUTE_DATA data;
-    if (GetFileAttributesExA(iniPath, GetFileExInfoStandard, &data) && CompareFileTime(&data.ftLastWriteTime, &lastWrite)) {
-        lastWrite = data.ftLastWriteTime;
-        load_settings();
-    }
-}
+} // namespace
 
 // ---- Input ----
+// Any window of this process counts as the game being in front (borderless or wrapper windows under Wine).
 bool game_in_front() {
     DWORD process = 0;
     GetWindowThreadProcessId(GetForegroundWindow(), &process);
     return process == GetCurrentProcessId();
 }
+namespace {
 // Gamepad: what the game itself reads through XINPUT1_3 XInputGetState, any slot.
 typedef DWORD(WINAPI *GetState)(DWORD, XINPUT_STATE *);
 GetState originalGetState;
@@ -198,7 +119,6 @@ const char *charge_done(const BYTE *techState, int target, DWORD start, bool &fu
            : GetTickCount() - start >= 3000 ? "time cap"
                                             : nullptr;
 }
-void log_moves(const BYTE *player, unsigned state); // diagnostic, below
 void THISCALL tech_input(BYTE *handler) {
     BYTE *player = field<BYTE *>(handler, 4), *command = field<BYTE *>(handler, 0x10);
     const BYTE *fsm = player ? field<BYTE *>(player, 0xe80) : nullptr;
@@ -207,7 +127,7 @@ void THISCALL tech_input(BYTE *handler) {
     static bool released, pressed;
     static DWORD chargeStart;
     if (local)
-        log_moves(player, field<unsigned>(fsm, 0x3c));
+        reload_if_changed(); // every frame in play
     if (local && settings.autoTech != TechOff && command) {
         unsigned state = field<unsigned>(fsm, 0x3c);
         bool teching = state == 0x14 || state == 0x15;
@@ -255,34 +175,22 @@ void THISCALL tech_input(BYTE *handler) {
         target = field<int>(player, 0x1340);
 }
 
-// ---- Movement diagnostic ----
-// ponytail: temporary, to find which state and motion strafing uses; remove once StrafeSpeed is wired.
-void log_moves(const BYTE *player, unsigned state) {
-    static unsigned last[5];
-    unsigned now[5] = {state, field<WORD>(player, 0x2d4), field<unsigned>(player, 0xf08), field<unsigned>(player, 0xf10),
-                       field<unsigned>(player, 0xf14)};
-    if (!memcmp(now, last, sizeof now))
-        return;
-    memcpy(last, now, sizeof now);
-    char line[96];
-    snprintf(line, sizeof line, "Move: state=%#x motion=%#x f08=%u f10=%u f14=%u speed=%.2f", now[0], now[1], now[2], now[3],
-             now[4], field<float>(player, 0x32c));
-    log_line(line);
-}
-
 // ---- Run speed ----
 // 0x6b3e40 returns the run motion speed (custom +0xf54 when +0xf50 == 1, else the speed type table); the run states
 // multiply their motion playback by it (0x692410, 0x692b00, 0x692b52), and the player moves by root motion.
 typedef float(THISCALL *RunSpeed)(BYTE *);
 RunSpeed originalRunSpeed;
 constexpr uintptr_t kRunSpeed = 0x6b3e40;
+float walkScale = 1; // the factor move_speed put on the locomotion update's base speed (WalkSpeed or StrafeSpeed)
 float THISCALL run_speed(BYTE *player) {
     float speed = originalRunSpeed(player);
-    return field<int>(player, 0xe30) == 1 ? speed * settings.runSpeed : speed;
+    if (field<int>(player, 0xe30) != 1)
+        return speed;
+    return speed * settings.runSpeed / walkScale; // it multiplies that base
 }
 
 // ---- Strafe and turn speed ----
-// With sideways input (strafe, f10 == 4 in the log) the locomotion update (0x691xxx) turns the body toward the camera
+// With sideways input, strafing starts (f10 == 4) and then walks sideways (f10 == 2). The locomotion update (0x691xxx) turns the body toward the camera
 // yaw [p+0xf4c] through 0x6adac0(delta, out) (from 0x691634; it clamps the step to the angle left and writes *out, added
 // to the yaw by 0x9ced50), and plays the side motion (0x43d/0x43e, 0x447/0x448; move type 4) at 0x6a9190() (from
 // 0x69201a) times the table speed.
@@ -290,32 +198,48 @@ typedef BYTE(THISCALL *TurnStep)(BYTE *, float, float *);
 TurnStep originalTurnStep;
 typedef float(THISCALL *MoveSpeed)(BYTE *);
 MoveSpeed originalMoveSpeed;
-constexpr uintptr_t kTurnStep = 0x6adac0, kFromTurn = 0x691639, kMoveSpeed = 0x6a9190, kFromStrafeMotion = 0x69201f;
+constexpr uintptr_t kTurnStep = 0x6adac0, kFromTurn = 0x691639, kMoveSpeed = 0x6a9190, kFromStrafeMotion = 0x69201f,
+                    kFromWalkBase = 0x691746;
 BYTE THISCALL turn_step(BYTE *player, float delta, float *out) {
     if ((uintptr_t)__builtin_return_address(0) != kFromTurn || field<int>(player, 0xe30) != 1)
         return originalTurnStep(player, delta, out);
-    BYTE result = originalTurnStep(player, delta * settings.turnSpeed, out);
-    static DWORD lastLog;
-    if (GetTickCount() - lastLog > 1000) { // ponytail: temporary diagnostic, with the Move lines
-        lastLog = GetTickCount();
-        char line[80];
-        snprintf(line, sizeof line, "Turn step: %.4f x %.2f -> %.4f", delta, settings.turnSpeed, out ? *out : 0.f);
-        log_line(line);
-    }
-    return result;
+    return originalTurnStep(player, delta * settings.turnSpeed, out);
+}
+// Walking (WalkSpeed, or StrafeSpeed sideways): the base speed at the top of the locomotion update (from 0x691741) feeds every move motion, and a
+// motion keeps the speed it starts with. The stick is [p+0x1138] sideways, [p+0x113c] forward (0x6917d4 takes the
+// sideways branch when larger). The mode f10 is still the previous one on the frame a walk starts (0 standing, 3 running,
+// 4 strafe start), so only the stick decides; when that frame turns out to run, run_speed takes the factor back out.
+bool walking_sideways(const BYTE *player) {
+    float x = field<float>(player, 0x1138), y = field<float>(player, 0x113c);
+    return x * x > y * y;
+}
+// One line per motion change while moving: which motion, the speed it plays at, and what the strafe check decided.
+// ponytail: diagnostic for StrafeSpeed misses; remove once strafing is always sped up.
+void log_walk(const BYTE *player, bool side) {
+    static unsigned lastMotion = ~0u;
+    static bool lastSide;
+    unsigned motion = field<WORD>(player, 0x2d4);
+    if (motion == lastMotion && side == lastSide)
+        return;
+    lastMotion = motion, lastSide = side;
+    char line[160];
+    snprintf(line, sizeof line, "Walk: motion=%#x speed=%.2f f10=%d x=%.2f y=%.2f strafe=%d", motion,
+             field<float>(player, 0x32c), field<int>(player, 0xf10), field<float>(player, 0x1138),
+             field<float>(player, 0x113c), side);
+    log_line(line);
 }
 float THISCALL move_speed(BYTE *player) {
     float speed = originalMoveSpeed(player);
-    if ((uintptr_t)__builtin_return_address(0) != kFromStrafeMotion || field<int>(player, 0xe30) != 1)
+    uintptr_t from = (uintptr_t)__builtin_return_address(0);
+    if (field<int>(player, 0xe30) != 1)
         return speed;
-    static DWORD lastLog;
-    if (GetTickCount() - lastLog > 1000) { // ponytail: temporary diagnostic, with the Move lines
-        lastLog = GetTickCount();
-        char line[80];
-        snprintf(line, sizeof line, "Strafe motion: base %.2f x %.2f", speed, settings.strafeSpeed);
-        log_line(line);
+    if (from == kFromWalkBase) {
+        bool side = walking_sideways(player);
+        log_walk(player, side);
+        walkScale = side ? settings.strafeSpeed : settings.walkSpeed;
+        return speed * walkScale;
     }
-    return speed * settings.strafeSpeed;
+    return from == kFromStrafeMotion ? speed * settings.strafeSpeed : speed;
 }
 
 bool hook(uintptr_t target, const char *prologue, unsigned size, void *detour, void **original, const char *name) {
@@ -340,12 +264,13 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     strcpy(logPath, iniPath);
     strcpy(slash + 1, "RERev.Untouchable.ini");
     DeleteFileA(logPath);
-    log_line("RERev Untouchable 0.1.6");
+    log_line("RERev Untouchable 0.2.4");
     const BYTE *base = (const BYTE *)GetModuleHandle(nullptr);
     const IMAGE_NT_HEADERS32 *pe = (const IMAGE_NT_HEADERS32 *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
     if (base != (const BYTE *)0x400000 || pe->FileHeader.TimeDateStamp != 0x65a78e7e || pe->OptionalHeader.SizeOfImage != 0xe1a000)
         return log_line("Unsupported game build; disabled"), TRUE;
     load_settings();
+    log_line(install_overlay() ? "Present hook ready" : "Present call patched by something unknown; settings panel unavailable");
     MH_STATUS init = MH_Initialize();
     if (init != MH_OK && init != MH_ERROR_ALREADY_INITIALIZED)
         return log_line("MinHook unavailable; disabled"), TRUE;
