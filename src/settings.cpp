@@ -7,18 +7,13 @@
 #include "imgui.h"
 
 Settings settings;
-char iniPath[MAX_PATH], logPath[MAX_PATH], debugPath[MAX_PATH];
+char iniPath[MAX_PATH], logPath[MAX_PATH];
 
-static void append(const char *path, const char *line) {
-    if (FILE *f = fopen(path, "ab")) {
+void log_line(const char *line) {
+    if (FILE *f = fopen(logPath, "ab")) {
         fprintf(f, "[%lu] %s\r\n", GetTickCount(), line);
         fclose(f);
     }
-}
-void log_line(const char *line) { append(logPath, line); }
-void debug_line(const char *line) {
-    if (settings.debugLog)
-        append(debugPath, line);
 }
 
 static const struct { const char *name; int key; } kHoldKeys[] = {
@@ -81,11 +76,10 @@ void load_settings() {
     else
         log_line("Invalid PanelKey; F8 used");
     s.partnerSpeed = ini_int("PartnerSpeed", 1, 0, 1);
-    s.debugLog = ini_int("DebugLog", 0, 0, 1);
     settings = s;
     char line[160];
-    snprintf(line, sizeof line, "Settings: AutoDodge=%d AutoTech=%d RunSpeed=%.2f WalkSpeed=%.2f StrafeSpeed=%.2f TurnSpeed=%.2f PartnerSpeed=%d DebugLog=%d", s.autoDodge,
-             s.autoTech, s.runSpeed, s.walkSpeed, s.strafeSpeed, s.turnSpeed, s.partnerSpeed, s.debugLog);
+    snprintf(line, sizeof line, "Settings: AutoDodge=%d AutoTech=%d RunSpeed=%.2f WalkSpeed=%.2f StrafeSpeed=%.2f TurnSpeed=%.2f PartnerSpeed=%d", s.autoDodge,
+             s.autoTech, s.runSpeed, s.walkSpeed, s.strafeSpeed, s.turnSpeed, s.partnerSpeed);
     log_line(line);
 }
 void reload_if_changed() {
@@ -124,7 +118,6 @@ static void save_settings() {
     fprintf(f, "; the AI partner moves at the same speeds: 0 off, 1 on\r\nPartnerSpeed=%d\r\n", s.partnerSpeed);
     fprintf(f, "; settings panel: en or ko, and its key F1-F12\r\nLanguage=%s\r\nPanelKey=F%d\r\n", s.language == Korean ? "ko" : "en",
             s.panelKey - VK_F1 + 1);
-    fprintf(f, "; developer log RERev.Untouchable.debug.log: 0 off, 1 on\r\nDebugLog=%d\r\n", s.debugLog);
     bool okay = !ferror(f);
     if (fclose(f))
         okay = false;

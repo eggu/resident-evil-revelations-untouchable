@@ -163,9 +163,6 @@ void THISCALL tech_input(BYTE *handler) {
             if (why) {
                 ((TechEnd)(full ? kEndCharged : kEndNormal))(handler, 0);
                 released = true;
-                char line[64];
-                snprintf(line, sizeof line, "Tech released: %s", why);
-                debug_line(line);
                 return;
             }
         }
@@ -219,22 +216,6 @@ bool walking_sideways(const BYTE *player) {
     float x = field<float>(player, 0x1138), y = field<float>(player, 0x113c);
     return x * x > y * y;
 }
-// Developer log: one line per motion change while moving, with the speed it plays at and the strafe check.
-void log_walk(const BYTE *player, int who, bool side) {
-    if (!settings.debugLog)
-        return;
-    static unsigned lastMotion[3] = {~0u, ~0u, ~0u};
-    static bool lastSide[3];
-    unsigned motion = field<WORD>(player, 0x2d4);
-    if (motion == lastMotion[who] && side == lastSide[who])
-        return;
-    lastMotion[who] = motion, lastSide[who] = side;
-    char line[160];
-    snprintf(line, sizeof line, "Walk %s: motion=%#x speed=%.2f f10=%d x=%.2f y=%.2f strafe=%d", who == 1 ? "player" : "partner", motion,
-             field<float>(player, 0x32c), field<int>(player, 0xf10), field<float>(player, 0x1138),
-             field<float>(player, 0x113c), side);
-    debug_line(line);
-}
 float THISCALL move_speed(BYTE *player) {
     float speed = originalMoveSpeed(player);
     uintptr_t from = (uintptr_t)__builtin_return_address(0);
@@ -243,7 +224,6 @@ float THISCALL move_speed(BYTE *player) {
         return speed;
     if (from == kFromWalkBase) {
         bool side = walking_sideways(player);
-        log_walk(player, who, side);
         walkScale[who] = side ? settings.strafeSpeed : settings.walkSpeed;
         return speed * walkScale[who];
     }
@@ -270,11 +250,8 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
         return TRUE;
     strcpy(slash + 1, "RERev.Untouchable.log");
     strcpy(logPath, iniPath);
-    strcpy(slash + 1, "RERev.Untouchable.debug.log");
-    strcpy(debugPath, iniPath);
     strcpy(slash + 1, "RERev.Untouchable.ini");
     DeleteFileA(logPath);
-    DeleteFileA(debugPath);
     log_line("RERev Untouchable 1.0.0");
     const BYTE *base = (const BYTE *)GetModuleHandle(nullptr);
     const IMAGE_NT_HEADERS32 *pe = (const IMAGE_NT_HEADERS32 *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);

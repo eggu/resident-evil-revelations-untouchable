@@ -52,7 +52,6 @@ Settings are in `scripts\RERev.Untouchable.ini`. If you edit and save the INI wh
 | `PartnerSpeed` | `1` | Apply the speeds above to the AI partner too. `0` off, `1` on |
 | `Language` | `en` | Panel language (`en`, `ko`) |
 | `PanelKey` | `F8` | Panel key (`F1`–`F12`) |
-| `DebugLog` | `0` | Detailed developer log (`RERev.Untouchable.debug.log`). Leave it at `0` normally. |
 
 ## Known limitations
 
@@ -62,7 +61,7 @@ Settings are in `scripts\RERev.Untouchable.ini`. If you edit and save the INI wh
 
 ## Uninstall
 
-Close the game and delete `RERev.Untouchable.asi`, `RERev.Untouchable.ini` and `RERev.Untouchable.log` from the `scripts` folder, plus `RERev.Untouchable.debug.log` if it exists.
+Close the game and delete `RERev.Untouchable.asi`, `RERev.Untouchable.ini` and `RERev.Untouchable.log` from the `scripts` folder.
 
 ## Reporting problems
 

@@ -52,7 +52,6 @@ Resident Evil Revelations(PC Steam)용 모드입니다. 적의 공격을 자동�
 | `PartnerSpeed` | `1` | AI 파트너에도 위 속도 배율을 적용. `0` 끔, `1` 켜기 |
 | `Language` | `en` | 설정 창 언어(`en`, `ko`) |
 | `PanelKey` | `F8` | 설정 창 키(`F1`–`F12`) |
-| `DebugLog` | `0` | 개발용 상세 로그(`RERev.Untouchable.debug.log`). 평소에는 `0`으로 두세요. |
 
 ## 알려진 제한 사항
 
@@ -62,7 +61,7 @@ Resident Evil Revelations(PC Steam)용 모드입니다. 적의 공격을 자동�
 
 ## 제거
 
-게임을 종료하고 `scripts` 폴더의 `RERev.Untouchable.asi`, `RERev.Untouchable.ini`, `RERev.Untouchable.log`를 삭제합니다. `RERev.Untouchable.debug.log`가 있으면 함께 삭제합니다.
+게임을 종료하고 `scripts` 폴더의 `RERev.Untouchable.asi`, `RERev.Untouchable.ini`, `RERev.Untouchable.log`를 삭제합니다.
 
 ## 문제 제보
 
