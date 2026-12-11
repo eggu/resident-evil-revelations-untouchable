@@ -7,13 +7,18 @@
 #include "imgui.h"
 
 Settings settings;
-char iniPath[MAX_PATH], logPath[MAX_PATH];
+char iniPath[MAX_PATH], logPath[MAX_PATH], debugPath[MAX_PATH];
 
-void log_line(const char *line) {
-    if (FILE *f = fopen(logPath, "ab")) {
+static void append(const char *path, const char *line) {
+    if (FILE *f = fopen(path, "ab")) {
         fprintf(f, "[%lu] %s\r\n", GetTickCount(), line);
         fclose(f);
     }
+}
+void log_line(const char *line) { append(logPath, line); }
+void debug_line(const char *line) {
+    if (settings.debugLog)
+        append(debugPath, line);
 }
 
 static const struct { const char *name; int key; } kHoldKeys[] = {
@@ -75,10 +80,12 @@ void load_settings() {
         s.panelKey = VK_F1 + n - 1;
     else
         log_line("Invalid PanelKey; F8 used");
+    s.partnerSpeed = ini_int("PartnerSpeed", 1, 0, 1);
+    s.debugLog = ini_int("DebugLog", 0, 0, 1);
     settings = s;
-    char line[128];
-    snprintf(line, sizeof line, "Settings: AutoDodge=%d AutoTech=%d RunSpeed=%.2f WalkSpeed=%.2f StrafeSpeed=%.2f TurnSpeed=%.2f", s.autoDodge,
-             s.autoTech, s.runSpeed, s.walkSpeed, s.strafeSpeed, s.turnSpeed);
+    char line[160];
+    snprintf(line, sizeof line, "Settings: AutoDodge=%d AutoTech=%d RunSpeed=%.2f WalkSpeed=%.2f StrafeSpeed=%.2f TurnSpeed=%.2f PartnerSpeed=%d DebugLog=%d", s.autoDodge,
+             s.autoTech, s.runSpeed, s.walkSpeed, s.strafeSpeed, s.turnSpeed, s.partnerSpeed, s.debugLog);
     log_line(line);
 }
 void reload_if_changed() {
@@ -114,8 +121,10 @@ static void save_settings() {
     fprintf(f, "; walk (forward and backward) speed multiplier, 0.5-3 (1 = normal)\r\nWalkSpeed=%g\r\n", s.walkSpeed);
     fprintf(f, "; strafe (sideways walk) speed multiplier, 0.5-3 (1 = normal)\r\nStrafeSpeed=%g\r\n", s.strafeSpeed);
     fprintf(f, "; turn toward the camera while strafing, speed multiplier, 0.5-3 (1 = normal)\r\nTurnSpeed=%g\r\n", s.turnSpeed);
+    fprintf(f, "; the AI partner moves at the same speeds: 0 off, 1 on\r\nPartnerSpeed=%d\r\n", s.partnerSpeed);
     fprintf(f, "; settings panel: en or ko, and its key F1-F12\r\nLanguage=%s\r\nPanelKey=F%d\r\n", s.language == Korean ? "ko" : "en",
             s.panelKey - VK_F1 + 1);
+    fprintf(f, "; developer log RERev.Untouchable.debug.log: 0 off, 1 on\r\nDebugLog=%d\r\n", s.debugLog);
     bool okay = !ferror(f);
     if (fclose(f))
         okay = false;
@@ -165,6 +174,7 @@ bool draw_panel() {
         changed |= speed_slider(tr("Walk (forward, backward)", "걷기 (앞, 뒤)"), s.walkSpeed);
         changed |= speed_slider(tr("Strafe (sideways walk)", "평행 이동 (옆으로 걷기)"), s.strafeSpeed);
         changed |= speed_slider(tr("Turn while strafing", "평행 이동 중 회전"), s.turnSpeed);
+        changed |= ImGui::Checkbox(tr("Partner too", "파트너에도 적용"), &s.partnerSpeed);
         if (ImGui::Button(tr("Reset speeds", "속도 초기화")))
             s.runSpeed = s.walkSpeed = s.strafeSpeed = s.turnSpeed = Settings().runSpeed, changed = true;
 

@@ -165,7 +165,7 @@ void THISCALL tech_input(BYTE *handler) {
                 released = true;
                 char line[64];
                 snprintf(line, sizeof line, "Tech released: %s", why);
-                log_line(line);
+                debug_line(line);
                 return;
             }
         }
@@ -181,12 +181,18 @@ void THISCALL tech_input(BYTE *handler) {
 typedef float(THISCALL *RunSpeed)(BYTE *);
 RunSpeed originalRunSpeed;
 constexpr uintptr_t kRunSpeed = 0x6b3e40;
-float walkScale = 1; // the factor move_speed put on the locomotion update's base speed (WalkSpeed or StrafeSpeed)
+// Who gets the speeds: the local player (+0xe30 == 1), and with PartnerSpeed the AI partner (2), which walks by a virtual
+// pad through the same locomotion code. Online players (other values) keep the game's speeds.
+int mover(const BYTE *player) {
+    int who = field<int>(player, 0xe30);
+    return who == 1 || (who == 2 && settings.partnerSpeed) ? who : 0;
+}
+// Per mover: the factor move_speed put on the locomotion update's base speed (WalkSpeed or StrafeSpeed).
+float walkScale[3] = {1, 1, 1};
 float THISCALL run_speed(BYTE *player) {
     float speed = originalRunSpeed(player);
-    if (field<int>(player, 0xe30) != 1)
-        return speed;
-    return speed * settings.runSpeed / walkScale; // it multiplies that base
+    int who = mover(player);
+    return who ? speed * settings.runSpeed / walkScale[who] : speed; // it multiplies that base
 }
 
 // ---- Strafe and turn speed ----
@@ -201,7 +207,7 @@ MoveSpeed originalMoveSpeed;
 constexpr uintptr_t kTurnStep = 0x6adac0, kFromTurn = 0x691639, kMoveSpeed = 0x6a9190, kFromStrafeMotion = 0x69201f,
                     kFromWalkBase = 0x691746;
 BYTE THISCALL turn_step(BYTE *player, float delta, float *out) {
-    if ((uintptr_t)__builtin_return_address(0) != kFromTurn || field<int>(player, 0xe30) != 1)
+    if ((uintptr_t)__builtin_return_address(0) != kFromTurn || !mover(player))
         return originalTurnStep(player, delta, out);
     return originalTurnStep(player, delta * settings.turnSpeed, out);
 }
@@ -213,31 +219,33 @@ bool walking_sideways(const BYTE *player) {
     float x = field<float>(player, 0x1138), y = field<float>(player, 0x113c);
     return x * x > y * y;
 }
-// One line per motion change while moving: which motion, the speed it plays at, and what the strafe check decided.
-// ponytail: diagnostic for StrafeSpeed misses; remove once strafing is always sped up.
-void log_walk(const BYTE *player, bool side) {
-    static unsigned lastMotion = ~0u;
-    static bool lastSide;
-    unsigned motion = field<WORD>(player, 0x2d4);
-    if (motion == lastMotion && side == lastSide)
+// Developer log: one line per motion change while moving, with the speed it plays at and the strafe check.
+void log_walk(const BYTE *player, int who, bool side) {
+    if (!settings.debugLog)
         return;
-    lastMotion = motion, lastSide = side;
+    static unsigned lastMotion[3] = {~0u, ~0u, ~0u};
+    static bool lastSide[3];
+    unsigned motion = field<WORD>(player, 0x2d4);
+    if (motion == lastMotion[who] && side == lastSide[who])
+        return;
+    lastMotion[who] = motion, lastSide[who] = side;
     char line[160];
-    snprintf(line, sizeof line, "Walk: motion=%#x speed=%.2f f10=%d x=%.2f y=%.2f strafe=%d", motion,
+    snprintf(line, sizeof line, "Walk %s: motion=%#x speed=%.2f f10=%d x=%.2f y=%.2f strafe=%d", who == 1 ? "player" : "partner", motion,
              field<float>(player, 0x32c), field<int>(player, 0xf10), field<float>(player, 0x1138),
              field<float>(player, 0x113c), side);
-    log_line(line);
+    debug_line(line);
 }
 float THISCALL move_speed(BYTE *player) {
     float speed = originalMoveSpeed(player);
     uintptr_t from = (uintptr_t)__builtin_return_address(0);
-    if (field<int>(player, 0xe30) != 1)
+    int who = mover(player);
+    if (!who)
         return speed;
     if (from == kFromWalkBase) {
         bool side = walking_sideways(player);
-        log_walk(player, side);
-        walkScale = side ? settings.strafeSpeed : settings.walkSpeed;
-        return speed * walkScale;
+        log_walk(player, who, side);
+        walkScale[who] = side ? settings.strafeSpeed : settings.walkSpeed;
+        return speed * walkScale[who];
     }
     return from == kFromStrafeMotion ? speed * settings.strafeSpeed : speed;
 }
@@ -258,13 +266,16 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     DisableThreadLibraryCalls(instance);
     DWORD len = GetModuleFileNameA(instance, iniPath, MAX_PATH);
     char *slash = strrchr(iniPath, '\\');
-    if (!len || len >= MAX_PATH || !slash || slash - iniPath + 28 >= MAX_PATH)
+    if (!len || len >= MAX_PATH || !slash || slash - iniPath + 34 >= MAX_PATH)
         return TRUE;
     strcpy(slash + 1, "RERev.Untouchable.log");
     strcpy(logPath, iniPath);
+    strcpy(slash + 1, "RERev.Untouchable.debug.log");
+    strcpy(debugPath, iniPath);
     strcpy(slash + 1, "RERev.Untouchable.ini");
     DeleteFileA(logPath);
-    log_line("RERev Untouchable 0.2.4");
+    DeleteFileA(debugPath);
+    log_line("RERev Untouchable 0.3.1");
     const BYTE *base = (const BYTE *)GetModuleHandle(nullptr);
     const IMAGE_NT_HEADERS32 *pe = (const IMAGE_NT_HEADERS32 *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
     if (base != (const BYTE *)0x400000 || pe->FileHeader.TimeDateStamp != 0x65a78e7e || pe->OptionalHeader.SizeOfImage != 0xe1a000)
@@ -278,7 +289,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     hook(kTechInput, "\x55\x8b\xec\x83\xe4\xf0\x83\xec\x18", 9, (void *)tech_input, (void **)&originalTech, "Auto tech");
     hook(kRunSpeed, "\x57\x8b\xf9\x83\xbf\x50\x0f\x00\x00\x01", 10, (void *)run_speed, (void **)&originalRunSpeed, "Run speed");
     hook(kTurnStep, "\x55\x8b\xec\x83\xe4\xf0\x83\xec\x34", 9, (void *)turn_step, (void **)&originalTurnStep, "Turn step");
-    hook(kMoveSpeed, "\x51\xf3\x0f\x10\x05\xd0\xb1\xfe\x00", 9, (void *)move_speed, (void **)&originalMoveSpeed, "Strafe motion");
+    hook(kMoveSpeed, "\x51\xf3\x0f\x10\x05\xd0\xb1\xfe\x00", 9, (void *)move_speed, (void **)&originalMoveSpeed, "Walk speed");
     HMODULE xinput = GetModuleHandleA("XINPUT1_3.dll"); // imported by rerev.exe, so loaded before this ASI
     void *getState = xinput ? (void *)GetProcAddress(xinput, "XInputGetState") : nullptr;
     if (!getState || MH_CreateHook(getState, (void *)get_state, (void **)&originalGetState) != MH_OK || MH_EnableHook(getState) != MH_OK)
