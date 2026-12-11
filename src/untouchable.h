@@ -7,8 +7,8 @@ enum AutoTech { TechOff, TechNormal, TechStrong };
 enum Language { English, Korean };
 constexpr int kPadButton = 0x10000, kPadTrigger = 0x20000; // above virtual keys: XINPUT_GAMEPAD_* mask, trigger 0/1
 struct Settings {
-    int autoDodge = DodgeWhileMoving, dodgeKey = VK_CAPITAL, autoTech = TechNormal;
-    float runSpeed = 1.3f, walkSpeed = 1.3f, strafeSpeed = 1.3f, turnSpeed = 1.3f;
+    int autoDodge = DodgeAlways, dodgeKey = VK_CAPITAL, autoTech = TechStrong;
+    float runSpeed = 1.2f, walkSpeed = 1.2f, strafeSpeed = 1.2f, turnSpeed = 1.2f;
     int language = English, panelKey = VK_F8;
     bool partnerSpeed = true; // PartnerSpeed: the AI partner moves at the same speeds
     bool debugLog = false; // DebugLog: developer lines to RERev.Untouchable.debug.log
