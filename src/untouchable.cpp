@@ -275,7 +275,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     strcpy(slash + 1, "RERev.Untouchable.ini");
     DeleteFileA(logPath);
     DeleteFileA(debugPath);
-    log_line("RERev Untouchable 0.3.1");
+    log_line("RERev Untouchable 1.0.0");
     const BYTE *base = (const BYTE *)GetModuleHandle(nullptr);
     const IMAGE_NT_HEADERS32 *pe = (const IMAGE_NT_HEADERS32 *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
     if (base != (const BYTE *)0x400000 || pe->FileHeader.TimeDateStamp != 0x65a78e7e || pe->OptionalHeader.SizeOfImage != 0xe1a000)
