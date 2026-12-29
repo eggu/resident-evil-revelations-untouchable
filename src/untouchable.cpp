@@ -1,4 +1,4 @@
-// RERev Untouchable: auto dodge, auto tech (melee) and movement speed for Resident Evil Revelations Steam 13298487.
+// RERev Untouchable: auto dodge, auto tech (melee), auto mash and movement speed for Resident Evil Revelations Steam 13298487.
 // Each feature runs inside the game's own code path for the local player (+0xe30 == 1), so the game still decides
 // what is possible; settings come from RERev.Untouchable.ini (settings.cpp), also set in the panel (overlay.cpp).
 #include "untouchable.h"
@@ -230,6 +230,50 @@ float THISCALL move_speed(BYTE *player) {
     return from == kFromStrafeMotion ? speed * settings.strafeSpeed : speed;
 }
 
+// ---- Auto mash ----
+// Every "press repeatedly" prompt is an action command of input type 3 (RepeatButton), updated by 0x40fa80 from the
+// dispatch at 0x4103e4. It counts each new press of its button (0x40eff0) in the pad state [[0x1169390]+pad*0x80+0xb0]
+// (pad from the callback [cmd+0x38](cmd+0x34, cmd)) at [cmd+0x78] until the request [cmd+0x2c]. The mod sets that
+// button's bit for the original call only, about 15 times a second, so nothing else sees the press.
+typedef void(THISCALL *RepeatUpdate)(BYTE *, float);
+RepeatUpdate originalRepeat;
+typedef unsigned(THISCALL *CommandButton)(BYTE *);
+typedef int (*CommandPad)(BYTE *, BYTE *);
+constexpr uintptr_t kRepeatUpdate = 0x40fa80, kCommandButton = 0x40eff0, kPadManager = 0x1169390;
+void THISCALL repeat_update(BYTE *command, float delta) {
+    static DWORD lastPress;
+    DWORD now = GetTickCount(), *pressed = nullptr, fake = 0;
+    BYTE *pads = *(BYTE **)kPadManager;
+    if (settings.autoMash && pads && now - lastPress >= 66 && field<int>(command, 0x78) < field<int>(command, 0x2c)) {
+        CommandPad pad_of = field<CommandPad>(command, 0x38);
+        int pad = pad_of ? pad_of(command + 0x34, command) : 0;
+        unsigned button = pad >= 0 && pad < 4 ? ((CommandButton)kCommandButton)(command) : 0;
+        if (button && button != 0x80000000) {
+            pressed = &field<DWORD>(pads, pad * 0x80 + 0xb0);
+            fake = button & ~*pressed;
+            *pressed |= fake;
+            lastPress = now;
+        }
+    }
+    originalRepeat(command, delta);
+    if (pressed)
+        *pressed &= ~fake;
+}
+
+// ---- Swim speed ----
+// SwimSlowMoveSpeed, SwimFastMoveSpeed and SwimFastMoveTopSpeed (registered at 0x693420) are game-wide .data floats read
+// by the swim states (0x693e00-0x695100); the fast pair is also used as a ratio, so both get the same factor.
+constexpr uintptr_t kSwimSpeeds[] = {0x113674c, 0x1136758, 0x113675c};
+float swimDefaults[3];
+} // namespace
+void apply_swim_speed() {
+    if (!swimDefaults[0])
+        return; // before the build check
+    for (int i = 0; i < 3; ++i)
+        *(float *)kSwimSpeeds[i] = swimDefaults[i] * settings.swimSpeed;
+}
+namespace {
+
 bool hook(uintptr_t target, const char *prologue, unsigned size, void *detour, void **original, const char *name) {
     bool okay = !memcmp((void *)target, prologue, size) && MH_CreateHook((void *)target, detour, original) == MH_OK &&
                 MH_EnableHook((void *)target) == MH_OK;
@@ -252,11 +296,13 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     strcpy(logPath, iniPath);
     strcpy(slash + 1, "RERev.Untouchable.ini");
     DeleteFileA(logPath);
-    log_line("RERev Untouchable 1.0.0");
+    log_line("RERev Untouchable 1.1.0");
     const BYTE *base = (const BYTE *)GetModuleHandle(nullptr);
     const IMAGE_NT_HEADERS32 *pe = (const IMAGE_NT_HEADERS32 *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
     if (base != (const BYTE *)0x400000 || pe->FileHeader.TimeDateStamp != 0x65a78e7e || pe->OptionalHeader.SizeOfImage != 0xe1a000)
         return log_line("Unsupported game build; disabled"), TRUE;
+    for (int i = 0; i < 3; ++i)
+        swimDefaults[i] = *(const float *)kSwimSpeeds[i];
     load_settings();
     log_line(install_overlay() ? "Present hook ready" : "Present call patched by something unknown; settings panel unavailable");
     MH_STATUS init = MH_Initialize();
@@ -266,6 +312,7 @@ BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     hook(kTechInput, "\x55\x8b\xec\x83\xe4\xf0\x83\xec\x18", 9, (void *)tech_input, (void **)&originalTech, "Auto tech");
     hook(kRunSpeed, "\x57\x8b\xf9\x83\xbf\x50\x0f\x00\x00\x01", 10, (void *)run_speed, (void **)&originalRunSpeed, "Run speed");
     hook(kTurnStep, "\x55\x8b\xec\x83\xe4\xf0\x83\xec\x34", 9, (void *)turn_step, (void **)&originalTurnStep, "Turn step");
+    hook(kRepeatUpdate, "\x56\x8b\xf1\x83\x7e\x38\x00\x57", 8, (void *)repeat_update, (void **)&originalRepeat, "Auto mash");
     hook(kMoveSpeed, "\x51\xf3\x0f\x10\x05\xd0\xb1\xfe\x00", 9, (void *)move_speed, (void **)&originalMoveSpeed, "Walk speed");
     HMODULE xinput = GetModuleHandleA("XINPUT1_3.dll"); // imported by rerev.exe, so loaded before this ASI
     void *getState = xinput ? (void *)GetProcAddress(xinput, "XInputGetState") : nullptr;

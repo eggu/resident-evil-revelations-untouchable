@@ -8,7 +8,8 @@ enum Language { English, Korean };
 constexpr int kPadButton = 0x10000, kPadTrigger = 0x20000; // above virtual keys: XINPUT_GAMEPAD_* mask, trigger 0/1
 struct Settings {
     int autoDodge = DodgeAlways, dodgeKey = VK_CAPITAL, autoTech = TechStrong;
-    float runSpeed = 1.2f, walkSpeed = 1.2f, strafeSpeed = 1.2f, turnSpeed = 1.2f;
+    float runSpeed = 1.2f, walkSpeed = 1.2f, strafeSpeed = 1.2f, turnSpeed = 1.2f, swimSpeed = 1.2f;
+    bool autoMash = true; // AutoMash: presses the button for the game's "press repeatedly" prompts
     int language = English, panelKey = VK_F8;
     bool partnerSpeed = true; // PartnerSpeed: the AI partner moves at the same speeds
 };
@@ -22,6 +23,7 @@ bool draw_panel();        // render thread, inside an ImGui frame; false when cl
 
 // ---- Input (untouchable.cpp) ----
 bool game_in_front();
+void apply_swim_speed(); // after settings change: the swim speeds are game-wide constants
 
 // ---- Overlay (overlay.cpp) ----
 bool install_overlay(); // at load; the ImGui setup itself waits for the first Present

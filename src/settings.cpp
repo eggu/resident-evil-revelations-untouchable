@@ -67,6 +67,7 @@ void load_settings() {
     s.walkSpeed = ini_speed("WalkSpeed", s.walkSpeed);
     s.strafeSpeed = ini_speed("StrafeSpeed", s.strafeSpeed);
     s.turnSpeed = ini_speed("TurnSpeed", s.turnSpeed);
+    s.swimSpeed = ini_speed("SwimSpeed", s.swimSpeed);
     GetPrivateProfileStringA("Untouchable", "Language", "en", value, sizeof value, iniPath);
     s.language = !_stricmp(value, "ko") ? Korean : English;
     GetPrivateProfileStringA("Untouchable", "PanelKey", "F8", value, sizeof value, iniPath);
@@ -76,10 +77,13 @@ void load_settings() {
     else
         log_line("Invalid PanelKey; F8 used");
     s.partnerSpeed = ini_int("PartnerSpeed", 1, 0, 1);
+    s.autoMash = ini_int("AutoMash", 1, 0, 1);
     settings = s;
-    char line[160];
-    snprintf(line, sizeof line, "Settings: AutoDodge=%d AutoTech=%d RunSpeed=%.2f WalkSpeed=%.2f StrafeSpeed=%.2f TurnSpeed=%.2f PartnerSpeed=%d", s.autoDodge,
-             s.autoTech, s.runSpeed, s.walkSpeed, s.strafeSpeed, s.turnSpeed, s.partnerSpeed);
+    apply_swim_speed();
+    char line[200];
+    snprintf(line, sizeof line,
+             "Settings: AutoDodge=%d AutoTech=%d AutoMash=%d RunSpeed=%.2f WalkSpeed=%.2f StrafeSpeed=%.2f TurnSpeed=%.2f SwimSpeed=%.2f PartnerSpeed=%d",
+             s.autoDodge, s.autoTech, s.autoMash, s.runSpeed, s.walkSpeed, s.strafeSpeed, s.turnSpeed, s.swimSpeed, s.partnerSpeed);
     log_line(line);
 }
 void reload_if_changed() {
@@ -111,10 +115,12 @@ static void save_settings() {
         fprintf(f, "%s ", k.name);
     fprintf(f, "\r\nDodgeKey=%s\r\n", hold_key_name(s.dodgeKey));
     fprintf(f, "; auto tech (melee): 0 off, 1 on, 2 on with the strong (charged) tech\r\nAutoTech=%d\r\n", s.autoTech);
+    fprintf(f, "; press repeatedly for you when the game asks (getting up, breaking free): 0 off, 1 on\r\nAutoMash=%d\r\n", s.autoMash);
     fprintf(f, "; run speed multiplier, 0.5-3 (1 = normal)\r\nRunSpeed=%g\r\n", s.runSpeed);
     fprintf(f, "; walk (forward and backward) speed multiplier, 0.5-3 (1 = normal)\r\nWalkSpeed=%g\r\n", s.walkSpeed);
     fprintf(f, "; strafe (sideways walk) speed multiplier, 0.5-3 (1 = normal)\r\nStrafeSpeed=%g\r\n", s.strafeSpeed);
     fprintf(f, "; turn toward the camera while strafing, speed multiplier, 0.5-3 (1 = normal)\r\nTurnSpeed=%g\r\n", s.turnSpeed);
+    fprintf(f, "; swim speed multiplier, 0.5-3 (1 = normal)\r\nSwimSpeed=%g\r\n", s.swimSpeed);
     fprintf(f, "; the AI partner moves at the same speeds: 0 off, 1 on\r\nPartnerSpeed=%d\r\n", s.partnerSpeed);
     fprintf(f, "; settings panel: en or ko, and its key F1-F12\r\nLanguage=%s\r\nPanelKey=F%d\r\n", s.language == Korean ? "ko" : "en",
             s.panelKey - VK_F1 + 1);
@@ -162,14 +168,18 @@ bool draw_panel() {
             ImGui::TextDisabled("%s", tr("Press the action button while charging to strike at once.",
                                          "차지 중 액션 버튼을 누르면 바로 때립니다."));
 
+        ImGui::SeparatorText(tr("Button mashing", "버튼 연타"));
+        changed |= ImGui::Checkbox(tr("Auto mash (getting up, breaking free)", "자동 연타 (일어나기, 잡혔을 때 벗어나기)"), &s.autoMash);
+
         ImGui::SeparatorText(tr("Movement speed", "이동 속도"));
         changed |= speed_slider(tr("Run", "달리기"), s.runSpeed);
         changed |= speed_slider(tr("Walk (forward, backward)", "걷기 (앞, 뒤)"), s.walkSpeed);
         changed |= speed_slider(tr("Strafe (sideways walk)", "평행 이동 (옆으로 걷기)"), s.strafeSpeed);
         changed |= speed_slider(tr("Turn while strafing", "평행 이동 중 회전"), s.turnSpeed);
+        changed |= speed_slider(tr("Swim", "수영"), s.swimSpeed);
         changed |= ImGui::Checkbox(tr("Partner too", "파트너에도 적용"), &s.partnerSpeed);
         if (ImGui::Button(tr("Reset speeds", "속도 초기화")))
-            s.runSpeed = s.walkSpeed = s.strafeSpeed = s.turnSpeed = Settings().runSpeed, changed = true;
+            s.runSpeed = s.walkSpeed = s.strafeSpeed = s.turnSpeed = s.swimSpeed = Settings().runSpeed, changed = true;
 
         ImGui::SeparatorText(tr("Panel", "설정창"));
         const char *languages[] = {"English", "한국어"};
@@ -182,7 +192,7 @@ bool draw_panel() {
     static bool unsaved;
     unsaved |= changed;
     if (changed)
-        settings = s;
+        settings = s, apply_swim_speed();
     if (unsaved && !ImGui::IsAnyItemActive()) { // a slider saves once when released
         unsaved = false;
         save_settings();

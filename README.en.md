@@ -1,6 +1,6 @@
-# RE Revelations Untouchable
+# RERev Untouchable
 
-A mod for Resident Evil Revelations (PC, Steam). It dodges enemy attacks automatically, uses the melee tech whenever it is available, and speeds up the movement of your character and the AI partner. Everything can be changed in an in-game settings panel (F8).
+A mod for Resident Evil Revelations (PC, Steam). It dodges enemy attacks automatically, uses the melee tech whenever it is available, handles repeated button presses, and speeds up the movement of your character and the AI partner. Everything can be changed in an in-game settings panel (F8).
 
 [한국어](README.md)
 
@@ -24,10 +24,14 @@ Skip this if the game folder (the folder with `rerev.exe`) already has `winmm.dl
 3. Extract the `scripts` folder from the archive into the game folder. If asked to merge folders, choose **Yes**. The `scripts` folder must contain `RERev.Untouchable.asi` and `RERev.Untouchable.ini`.
 4. Start the game.
 
+To keep your settings when updating, replace only `scripts/RERev.Untouchable.asi`. New options use their defaults.
+
 ## Features
 
 - **Auto dodge**: dodges an enemy attack at the moment it can be dodged. Choose always, while a chosen key is held, or while moving.
 - **Auto tech**: uses the melee tech whenever it is available. The strong (charged) tech can also be chosen; press the action button while charging to strike at once.
+- **Auto mash** handles repeated button presses when you need to get up or break free.
+- **Swim speed** applies game-wide, regardless of the AI partner setting.
 - **Movement speed**: run, forward and backward walk, strafe (sideways walk) and the turn while strafing, each from 0.5x to 3x. The same speeds can apply to the AI partner (the campaign partner and the AI partner in Raid Mode).
 
 Every feature acts only at moments the game itself allows.
@@ -45,11 +49,13 @@ Settings are in `scripts\RERev.Untouchable.ini`. If you edit and save the INI wh
 | `AutoDodge` | `1` | Auto dodge. `0` off, `1` always, `2` while `DodgeKey` is held, `3` while moving (left stick, WASD or arrow keys) |
 | `DodgeKey` | `CapsLock` | Key for `AutoDodge=2`: `CapsLock`, `Mouse4`, `Mouse5`, `Mouse3`, `LAlt`, `Z`, `X`, `C`, `V`, `B`, gamepad (XInput) `PadLB`, `PadRB`, `PadLT`, `PadRT`, `PadL3`, `PadR3`, `PadA`, `PadB`, `PadX`, `PadY`, `PadBack`, `PadUp`, `PadDown`, `PadLeft`, `PadRight`. A pad button also keeps its normal game action. |
 | `AutoTech` | `2` | Auto tech. `0` off, `1` on, `2` on with the charged tech |
+| `AutoMash` | `1` | Automatic repeated presses. `0` off, `1` on |
 | `RunSpeed` | `1.2` | Run speed multiplier (0.5–3). `1` is the normal speed. |
 | `WalkSpeed` | `1.2` | Forward and backward walk speed multiplier (0.5–3) |
 | `StrafeSpeed` | `1.2` | Strafe (sideways walk) speed multiplier (0.5–3) |
 | `TurnSpeed` | `1.2` | Speed multiplier for turning toward the camera while strafing (0.5–3) |
 | `PartnerSpeed` | `1` | Apply the speeds above to the AI partner too. `0` off, `1` on |
+| `SwimSpeed` | `1.2` | Swim speed multiplier (0.5–3) |
 | `Language` | `en` | Panel language (`en`, `ko`) |
 | `PanelKey` | `F8` | Panel key (`F1`–`F12`) |
 

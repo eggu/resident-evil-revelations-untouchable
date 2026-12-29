@@ -1,6 +1,6 @@
-# RE Revelations Untouchable
+# RERev Untouchable
 
-Resident Evil Revelations(PC Steam)용 모드입니다. 적의 공격을 자동으로 회피하고, 체술을 쓸 수 있을 때 자동으로 체술을 쓰며, 내 캐릭터와 AI 파트너의 이동 속도를 높입니다. 게임 안 설정 창(F8)에서 바로 바꿀 수 있습니다.
+Resident Evil Revelations(PC Steam)용 모드입니다. 적의 공격을 자동으로 회피하고, 체술을 쓸 수 있을 때 자동으로 체술을 쓰고, 버튼 연타를 대신하며, 내 캐릭터와 AI 파트너의 이동 속도를 높입니다. 게임 안 설정 창(F8)에서 바로 바꿀 수 있습니다.
 
 [English](README.en.md)
 
@@ -24,10 +24,14 @@ Resident Evil Revelations(PC Steam)용 모드입니다. 적의 공격을 자동�
 3. 압축 파일 안의 `scripts` 폴더를 게임 폴더에 풀어 넣습니다. 폴더를 합칠지 물으면 **예**를 고릅니다. `scripts` 폴더에 `RERev.Untouchable.asi`와 `RERev.Untouchable.ini`가 들어가야 합니다.
 4. 게임을 실행합니다.
 
+업데이트할 때 기존 설정을 유지하려면 `scripts/RERev.Untouchable.asi`만 교체하세요. 새 옵션에는 기본값이 적용됩니다.
+
 ## 기능
 
 - **자동 회피**: 적의 공격을 회피할 수 있는 순간에 자동으로 회피합니다. 항상, 지정한 키를 누르고 있을 때, 이동하는 동안 중에서 고릅니다.
 - **자동 체술**: 체술을 쓸 수 있을 때 자동으로 체술을 씁니다. 차지(버튼을 길게 눌러 강하게 때리는) 체술도 고를 수 있으며, 차지 중 액션 버튼을 누르면 바로 때립니다.
+- **자동 연타**로 넘어졌을 때 일어나거나 적에게서 벗어나는 데 필요한 버튼을 반복해서 누릅니다.
+- **수영 속도**는 AI 파트너 설정과 관계없이 게임 전체에 적용됩니다.
 - **이동 속도**: 달리기, 앞뒤 걷기, 평행 이동(옆으로 걷기), 평행 이동 중 회전 속도를 각각 0.5–3배로 바꿉니다. AI 파트너(캠페인 파트너, Raid 모드의 AI 파트너)에도 같은 배율을 적용할 수 있습니다.
 
 모든 기능은 게임이 원래 허용하는 순간에만 동작합니다.
@@ -45,11 +49,13 @@ Resident Evil Revelations(PC Steam)용 모드입니다. 적의 공격을 자동�
 | `AutoDodge` | `1` | 자동 회피. `0` 끔, `1` 항상, `2` `DodgeKey`를 누르고 있을 때, `3` 이동하는 동안(L스틱이나 WASD·방향키) |
 | `DodgeKey` | `CapsLock` | `AutoDodge=2`의 키: `CapsLock`, `Mouse4`, `Mouse5`, `Mouse3`, `LAlt`, `Z`, `X`, `C`, `V`, `B`, 게임패드(XInput) `PadLB`, `PadRB`, `PadLT`, `PadRT`, `PadL3`, `PadR3`, `PadA`, `PadB`, `PadX`, `PadY`, `PadBack`, `PadUp`, `PadDown`, `PadLeft`, `PadRight`. 패드 버튼은 원래 게임 동작도 함께 합니다. |
 | `AutoTech` | `2` | 자동 체술. `0` 끔, `1` 켜기, `2` 켜기와 차지 체술 |
+| `AutoMash` | `1` | 자동 연타. `0` 끔, `1` 켜기 |
 | `RunSpeed` | `1.2` | 달리기 속도 배율(0.5–3). `1`은 원래 속도입니다. |
 | `WalkSpeed` | `1.2` | 앞뒤로 걷는 속도 배율(0.5–3) |
 | `StrafeSpeed` | `1.2` | 평행 이동(옆으로 걷기) 속도 배율(0.5–3) |
 | `TurnSpeed` | `1.2` | 평행 이동 중 몸을 카메라 방향으로 돌리는 속도 배율(0.5–3) |
 | `PartnerSpeed` | `1` | AI 파트너에도 위 속도 배율을 적용. `0` 끔, `1` 켜기 |
+| `SwimSpeed` | `1.2` | 수영 속도 배율(0.5–3) |
 | `Language` | `en` | 설정 창 언어(`en`, `ko`) |
 | `PanelKey` | `F8` | 설정 창 키(`F1`–`F12`) |
 
